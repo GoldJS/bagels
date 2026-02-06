@@ -1,0 +1,992 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bagels - Visual Deduction Game</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/matter-js/0.19.0/matter.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #ff9a9e 0%, #fecfef 50%, #fecfef 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            color: #333;
+            overflow: hidden;
+            position: relative;
+        }
+
+        #bagel-canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+            cursor: grab;
+        }
+
+        #bagel-canvas:active {
+            cursor: grabbing;
+        }
+
+        .game-container {
+            position: relative;
+            z-index: 10;
+            /* Translucent pinkish glass effect */
+            background: rgba(255, 182, 193, 0.25);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border-radius: 30px;
+            padding: 2.5rem;
+            box-shadow: 0 8px 32px rgba(255, 105, 180, 0.3),
+                        inset 0 0 0 1px rgba(255, 255, 255, 0.4);
+            max-width: 500px;
+            width: 90%;
+            border: 2px solid rgba(255, 255, 255, 0.3);
+            pointer-events: auto;
+            max-height: 90vh;
+            overflow-y: auto;
+            overflow-x: hidden;
+            scroll-behavior: smooth;
+        }
+
+        h1 {
+            text-align: center;
+            color: #fff;
+            margin-bottom: 0.5rem;
+            font-size: 3rem;
+            text-shadow: 0 2px 10px rgba(0, 0, 0, 0.3),
+                         0 0 20px rgba(255, 255, 255, 0.5);
+            -webkit-text-fill-color: #fff;
+            background: none;
+        }
+
+        .subtitle {
+            text-align: center;
+            color: #fff;
+            margin-bottom: 2rem;
+            font-size: 1rem;
+            font-weight: 600;
+            text-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+        }
+
+        .rules {
+            background: rgba(102, 126, 234, 0.85);
+            padding: 1.2rem;
+            border-radius: 15px;
+            margin-bottom: 1.5rem;
+            font-size: 0.9rem;
+            line-height: 1.6;
+            color: white;
+            box-shadow: 0 4px 15px rgba(102, 126, 234, 0.4),
+                        inset 0 0 0 1px rgba(255, 255, 255, 0.2);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+
+        .rules h3 {
+            color: #fff;
+            margin-bottom: 0.5rem;
+            font-size: 1.1rem;
+            text-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+        }
+
+        .clue-legend {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 0.5rem;
+            margin-top: 0.5rem;
+        }
+
+        .clue-item {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            font-size: 0.85rem;
+        }
+
+        .badge {
+            padding: 0.2rem 0.6rem;
+            border-radius: 20px;
+            font-weight: bold;
+            font-size: 0.75rem;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+            border: 1px solid rgba(255, 255, 255, 0.3);
+        }
+
+        .fermi { 
+            background: #00b894; 
+            color: white; 
+        }
+        .pico { 
+            background: #fdcb6e; 
+            color: #333; 
+        }
+        .bagels { 
+            background: #d63031; 
+            color: white; 
+        }
+
+        .game-area {
+            margin-bottom: 1.5rem;
+        }
+
+        .input-section {
+            display: flex;
+            gap: 0.8rem;
+            margin-bottom: 1rem;
+            justify-content: center;
+        }
+
+        .digit-input {
+            width: 60px;
+            height: 70px;
+            font-size: 2rem;
+            text-align: center;
+            border: 3px solid rgba(255, 255, 255, 0.5);
+            border-radius: 15px;
+            background: rgba(255, 255, 255, 0.9);
+            color: #333;
+            outline: none;
+            transition: all 0.3s;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+            font-weight: bold;
+        }
+
+        .digit-input:focus {
+            border-color: #ff6b9d;
+            box-shadow: 0 0 20px rgba(255, 107, 157, 0.6);
+            transform: scale(1.05);
+            background: white;
+        }
+
+        .btn {
+            padding: 1rem 2rem;
+            border: none;
+            border-radius: 50px;
+            font-size: 1.1rem;
+            cursor: pointer;
+            transition: all 0.3s;
+            font-weight: bold;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            text-shadow: 0 1px 2px rgba(0,0,0,0.2);
+        }
+
+        .guess-btn {
+            background: linear-gradient(45deg, #ff6b9d, #ff8e53);
+            color: white;
+            width: 100%;
+            margin-bottom: 1rem;
+            box-shadow: 0 4px 15px rgba(255, 107, 157, 0.4);
+            border: 1px solid rgba(255, 255, 255, 0.3);
+        }
+
+        .guess-btn:hover:not(:disabled) {
+            transform: translateY(-3px);
+            box-shadow: 0 8px 25px rgba(255, 107, 157, 0.6);
+        }
+
+        .guess-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .new-game-btn {
+            background: linear-gradient(45deg, #00b894, #00cec9);
+            color: white;
+            width: 100%;
+            display: none;
+            box-shadow: 0 4px 15px rgba(0, 184, 148, 0.4);
+            border: 1px solid rgba(255, 255, 255, 0.3);
+        }
+
+        .new-game-btn:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 8px 25px rgba(0, 184, 148, 0.6);
+        }
+
+        .status {
+            text-align: center;
+            margin-bottom: 1rem;
+            font-size: 1.2rem;
+            min-height: 1.5rem;
+            font-weight: 600;
+            text-shadow: 0 1px 3px rgba(0,0,0,0.2);
+        }
+
+        .status.win { 
+            color: #00b894; 
+            text-shadow: 0 0 10px rgba(0, 184, 148, 0.5);
+        }
+        .status.lose { 
+            color: #d63031; 
+            text-shadow: 0 0 10px rgba(214, 48, 49, 0.5);
+        }
+
+        .history {
+            background: rgba(255, 255, 255, 0.15);
+            border-radius: 15px;
+            padding: 1rem;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            box-shadow: inset 0 2px 10px rgba(0,0,0,0.05);
+        }
+
+        .history h3 {
+            margin-bottom: 0.8rem;
+            color: #fff;
+            font-size: 1.1rem;
+            text-shadow: 0 1px 2px rgba(0,0,0,0.2);
+        }
+
+        .guess-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 0.8rem;
+            margin-bottom: 0.5rem;
+            background: rgba(255, 255, 255, 0.9);
+            border-radius: 10px;
+            animation: slideIn 0.3s ease-out;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+            border: 1px solid rgba(255, 255, 255, 0.5);
+        }
+
+        @keyframes slideIn {
+            from { opacity: 0; transform: translateX(-20px); }
+            to { opacity: 1; transform: translateX(0); }
+        }
+
+        .guess-number {
+            font-family: 'Courier New', monospace;
+            font-size: 1.3rem;
+            letter-spacing: 0.3rem;
+            font-weight: bold;
+            color: #333;
+        }
+
+        .guess-clues {
+            display: flex;
+            gap: 0.3rem;
+        }
+
+        .guess-count {
+            text-align: center;
+            margin-bottom: 1rem;
+            color: #fff;
+            font-weight: 600;
+            font-size: 1.1rem;
+            text-shadow: 0 1px 2px rgba(0,0,0,0.2);
+        }
+
+        .shake {
+            animation: shake 0.5s;
+        }
+
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-10px); }
+            75% { transform: translateX(10px); }
+        }
+
+        .physics-hint {
+            position: fixed;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: rgba(255, 255, 255, 0.9);
+            font-size: 0.9rem;
+            z-index: 5;
+            pointer-events: none;
+            text-shadow: 0 2px 4px rgba(0,0,0,0.3);
+            font-weight: 600;
+            background: rgba(0,0,0,0.2);
+            padding: 0.5rem 1rem;
+            border-radius: 20px;
+            border: 1px solid rgba(255,255,255,0.2);
+        }
+    </style>
+</head>
+<body>
+    <canvas id="bagel-canvas"></canvas>
+    <div class="physics-hint">🍬 Grab, throw, and bounce the candy bagels! 🥯</div>
+    
+    <div class="game-container" id="gameContainer">
+        <h1>🥯 BAGELS</h1>
+        <p class="subtitle">A Candyland Deduction Game</p>
+        
+        <div class="rules">
+            <h3>How to Play</h3>
+            <p>Guess the <strong>3-digit secret number</strong> (no repeated digits).</p>
+            <div class="clue-legend">
+                <div class="clue-item">
+                    <span class="badge fermi">FERMI</span>
+                    <span>Digit correct & position correct</span>
+                </div>
+                <div class="clue-item">
+                    <span class="badge pico">PICO</span>
+                    <span>Digit correct, wrong position</span>
+                </div>
+                <div class="clue-item">
+                    <span class="badge bagels">BAGELS</span>
+                    <span>No digits correct</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="game-area">
+            <div class="guess-count">Guess <span id="currentGuess">1</span> of <span id="maxGuesses">10</span></div>
+            
+            <div class="input-section" id="inputSection">
+                <input type="text" class="digit-input" maxlength="1" data-index="0">
+                <input type="text" class="digit-input" maxlength="1" data-index="1">
+                <input type="text" class="digit-input" maxlength="1" data-index="2">
+            </div>
+
+            <div class="status" id="status"></div>
+
+            <button class="btn guess-btn" id="guessBtn" onclick="makeGuess()">MAKE GUESS</button>
+            <button class="btn new-game-btn" id="newGameBtn" onclick="initGame()">NEW GAME</button>
+        </div>
+
+        <div class="history" id="history" style="display: none;">
+            <h3>Guess History</h3>
+            <div id="historyList"></div>
+        </div>
+    </div>
+
+    <script>
+        // ==========================================
+        // CANDY BAGEL PHYSICS BACKGROUND
+        // ==========================================
+        const Engine = Matter.Engine,
+              Bodies = Matter.Bodies,
+              Composite = Matter.Composite,
+              Mouse = Matter.Mouse,
+              MouseConstraint = Matter.MouseConstraint,
+              Vector = Matter.Vector,
+              Events = Matter.Events;
+
+        const engine = Engine.create();
+        engine.world.gravity.y = 0;
+        engine.world.gravity.x = 0;
+
+        const canvas = document.getElementById('bagel-canvas');
+        const ctx = canvas.getContext('2d');
+        const gameContainer = document.getElementById('gameContainer');
+        
+        let width, height;
+        let gameBounds = { x: 0, y: 0, w: 0, h: 0 };
+        
+        function resize() {
+            width = window.innerWidth;
+            height = window.innerHeight;
+            canvas.width = width;
+            canvas.height = height;
+            updateGameBounds();
+        }
+        
+        function updateGameBounds() {
+            const rect = gameContainer.getBoundingClientRect();
+            gameBounds = {
+                x: rect.left,
+                y: rect.top,
+                w: rect.width,
+                h: rect.height,
+                left: rect.left,
+                right: rect.right,
+                top: rect.top,
+                bottom: rect.bottom
+            };
+        }
+        
+        resize();
+        window.addEventListener('resize', resize);
+
+        // Candy colors
+        const candyColors = [
+            { main: '#FF6B6B', light: '#FF8E8E', dark: '#EE5A5A' },
+            { main: '#4ECDC4', light: '#6EDDD6', dark: '#3DBBB4' },
+            { main: '#FFE66D', light: '#FFED8A', dark: '#F4D03F' },
+            { main: '#FF6B9D', light: '#FF8FB0', dark: '#E85A8A' },
+            { main: '#C7CEEA', light: '#D4D9F0', dark: '#A8B0E0' },
+            { main: '#95E1D3', light: '#A8E8DC', dark: '#7DD4C4' },
+            { main: '#F38181', light: '#F5A5A5', dark: '#E07070' },
+            { main: '#AA96DA', light: '#BCABE0', dark: '#9A85D0' },
+            { main: '#FCBAD3', light: '#FDCFE3', dark: '#F5A5C0' },
+            { main: '#A8E6CF', light: '#B8EBD9', dark: '#8FD4B8' }
+        ];
+
+        class CandyBagel {
+            constructor(x, y) {
+                this.radius = 15 + Math.random() * 10;
+                this.innerRadius = this.radius * 0.4;
+                this.color = candyColors[Math.floor(Math.random() * candyColors.length)];
+                
+                this.body = Bodies.circle(x, y, this.radius, {
+                    restitution: 0.9,
+                    friction: 0.001,
+                    frictionAir: 0.02,
+                    density: 0.0005,
+                    render: { fillStyle: this.color.main }
+                });
+                
+                Matter.Body.setVelocity(this.body, {
+                    x: (Math.random() - 0.5) * 3,
+                    y: (Math.random() - 0.5) * 3
+                });
+                
+                Matter.Body.setAngularVelocity(this.body, (Math.random() - 0.5) * 0.1);
+            }
+
+            draw() {
+                const pos = this.body.position;
+                const angle = this.body.angle;
+                
+                ctx.save();
+                ctx.translate(pos.x, pos.y);
+                ctx.rotate(angle);
+                
+                ctx.shadowColor = 'rgba(0,0,0,0.2)';
+                ctx.shadowBlur = 10;
+                ctx.shadowOffsetY = 5;
+                
+                const grad = ctx.createRadialGradient(
+                    -this.radius * 0.3, -this.radius * 0.3, 0,
+                    0, 0, this.radius
+                );
+                grad.addColorStop(0, this.color.light);
+                grad.addColorStop(0.5, this.color.main);
+                grad.addColorStop(1, this.color.dark);
+                
+                ctx.fillStyle = grad;
+                ctx.beginPath();
+                ctx.arc(0, 0, this.radius, 0, Math.PI * 2);
+                ctx.fill();
+                
+                ctx.shadowColor = 'transparent';
+                
+                ctx.beginPath();
+                ctx.arc(0, 0, this.innerRadius, 0, Math.PI * 2);
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.3)';
+                ctx.fill();
+                
+                ctx.strokeStyle = 'rgba(0,0,0,0.1)';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+                
+                ctx.beginPath();
+                ctx.ellipse(-this.radius * 0.3, -this.radius * 0.3, 
+                           this.radius * 0.25, this.radius * 0.15, 
+                           Math.PI / 4, 0, Math.PI * 2);
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.6)';
+                ctx.fill();
+                
+                ctx.shadowColor = 'rgba(0,0,0,0.1)';
+                ctx.shadowBlur = 2;
+                for (let i = 0; i < 5; i++) {
+                    const sx = Math.cos(i * 1.2) * (this.radius * 0.6);
+                    const sy = Math.sin(i * 1.2) * (this.radius * 0.6);
+                    ctx.fillStyle = candyColors[(i + 3) % candyColors.length].main;
+                    ctx.beginPath();
+                    ctx.arc(sx, sy, 2, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+                
+                ctx.restore();
+            }
+        }
+
+        const bagels = [];
+        const numBagels = 50;
+        
+        function createBagels() {
+            for (let i = 0; i < numBagels; i++) {
+                let x, y;
+                let safe = false;
+                let attempts = 0;
+                
+                while (!safe && attempts < 100) {
+                    x = Math.random() * width;
+                    y = Math.random() * height;
+                    
+                    const distFromCenter = Math.sqrt(
+                        Math.pow(x - (gameBounds.x + gameBounds.w/2), 2) + 
+                        Math.pow(y - (gameBounds.y + gameBounds.h/2), 2)
+                    );
+                    
+                    if (distFromCenter > 200) {
+                        safe = true;
+                    }
+                    attempts++;
+                }
+                
+                const bagel = new CandyBagel(x, y);
+                bagels.push(bagel);
+                Composite.add(engine.world, bagel.body);
+            }
+        }
+        createBagels();
+
+        const wallThickness = 100;
+        let boundaries = [];
+        
+        function createBoundaries() {
+            Composite.remove(engine.world, boundaries);
+            boundaries = [
+                Bodies.rectangle(width/2, -wallThickness/2, width, wallThickness, { 
+                    isStatic: true,
+                    render: { visible: false },
+                    friction: 0,
+                    restitution: 1
+                }),
+                Bodies.rectangle(width/2, height + wallThickness/2, width, wallThickness, { 
+                    isStatic: true,
+                    render: { visible: false },
+                    friction: 0,
+                    restitution: 1
+                }),
+                Bodies.rectangle(-wallThickness/2, height/2, wallThickness, height, { 
+                    isStatic: true,
+                    render: { visible: false },
+                    friction: 0,
+                    restitution: 1
+                }),
+                Bodies.rectangle(width + wallThickness/2, height/2, wallThickness, height, { 
+                    isStatic: true,
+                    render: { visible: false },
+                    friction: 0,
+                    restitution: 1
+                })
+            ];
+            Composite.add(engine.world, boundaries);
+        }
+        createBoundaries();
+
+        let gameBody = null;
+        
+        function createGameBarrier() {
+            if (gameBody) {
+                Composite.remove(engine.world, gameBody);
+            }
+            
+            updateGameBounds();
+            
+            const padding = 20;
+            gameBody = Bodies.rectangle(
+                gameBounds.x + gameBounds.w/2,
+                gameBounds.y + gameBounds.h/2,
+                gameBounds.w + padding,
+                gameBounds.h + padding,
+                {
+                    isStatic: true,
+                    render: { visible: false },
+                    friction: 0,
+                    restitution: 1.2,
+                    chamfer: { radius: 30 }
+                }
+            );
+            
+            Composite.add(engine.world, gameBody);
+        }
+        
+        setTimeout(createGameBarrier, 100);
+        window.addEventListener('resize', () => {
+            setTimeout(createGameBarrier, 100);
+        });
+
+        const mouse = Mouse.create(canvas);
+        
+        const mouseConstraint = MouseConstraint.create(engine, {
+            mouse: mouse,
+            constraint: {
+                stiffness: 0.5,
+                damping: 0.1,
+                render: { visible: false }
+            },
+            collisionFilter: {
+                category: 0x0001,
+                mask: 0xFFFFFFFF
+            }
+        });
+        
+        mouseConstraint.constraint.length = 0;
+        mouseConstraint.constraint.angularStiffness = 0;
+        
+        Composite.add(engine.world, mouseConstraint);
+
+        let mousePos = { x: 0, y: 0 };
+        let isMouseDown = false;
+        
+        canvas.addEventListener('mousedown', () => isMouseDown = true);
+        canvas.addEventListener('mouseup', () => isMouseDown = false);
+        
+        canvas.addEventListener('mousemove', (e) => {
+            mousePos.x = e.clientX;
+            mousePos.y = e.clientY;
+            
+            if (!isMouseDown && !mouseConstraint.body) {
+                bagels.forEach(bagel => {
+                    const body = bagel.body;
+                    const dist = Vector.magnitude(Vector.sub(body.position, mousePos));
+                    
+                    if (dist < 100) {
+                        const force = Vector.mult(
+                            Vector.normalise(Vector.sub(body.position, mousePos)),
+                            0.001 * (100 - dist)
+                        );
+                        Matter.Body.applyForce(body, body.position, force);
+                    }
+                });
+            }
+        });
+
+        setInterval(() => {
+            bagels.forEach(bagel => {
+                if (Math.random() < 0.05) {
+                    const force = {
+                        x: (Math.random() - 0.5) * 0.0005,
+                        y: (Math.random() - 0.5) * 0.0005
+                    };
+                    Matter.Body.applyForce(bagel.body, bagel.body.position, force);
+                }
+                
+                const speed = Vector.magnitude(bagel.body.velocity);
+                if (speed > 4) {
+                    Matter.Body.setVelocity(bagel.body, Vector.mult(bagel.body.velocity, 0.95));
+                }
+                
+                if (speed < 0.5) {
+                    Matter.Body.setVelocity(bagel.body, {
+                        x: bagel.body.velocity.x * 1.1 + (Math.random() - 0.5) * 0.5,
+                        y: bagel.body.velocity.y * 1.1 + (Math.random() - 0.5) * 0.5
+                    });
+                }
+            });
+        }, 50);
+
+        function render() {
+            ctx.clearRect(0, 0, width, height);
+            
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.15)';
+            ctx.lineWidth = 1;
+            for (let i = 0; i < bagels.length; i++) {
+                for (let j = i + 1; j < bagels.length; j++) {
+                    const dist = Vector.magnitude(Vector.sub(bagels[i].body.position, bagels[j].body.position));
+                    if (dist < 100) {
+                        ctx.beginPath();
+                        ctx.moveTo(bagels[i].body.position.x, bagels[i].body.position.y);
+                        ctx.lineTo(bagels[j].body.position.x, bagels[j].body.position.y);
+                        ctx.stroke();
+                    }
+                }
+            }
+            
+            bagels.forEach(bagel => bagel.draw());
+            requestAnimationFrame(render);
+        }
+
+        const runner = Matter.Runner.create();
+        Matter.Runner.run(runner, engine);
+        render();
+
+        window.addEventListener('resize', () => {
+            setTimeout(() => {
+                createBoundaries();
+                createGameBarrier();
+            }, 100);
+        });
+
+        // ==========================================
+        // GAME CODE
+        // ==========================================
+        
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+        function play8BitSound(type) {
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            
+            const osc = audioCtx.createOscillator();
+            const gainNode = audioCtx.createGain();
+            
+            osc.connect(gainNode);
+            gainNode.connect(audioCtx.destination);
+            
+            osc.type = 'square';
+            
+            switch(type) {
+                case 'input':
+                    osc.frequency.setValueAtTime(440, audioCtx.currentTime);
+                    osc.frequency.exponentialRampToValueAtTime(880, audioCtx.currentTime + 0.05);
+                    gainNode.gain.setValueAtTime(0.1, audioCtx.currentTime);
+                    gainNode.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.05);
+                    osc.start(audioCtx.currentTime);
+                    osc.stop(audioCtx.currentTime + 0.05);
+                    break;
+                    
+                case 'backspace':
+                    osc.frequency.setValueAtTime(330, audioCtx.currentTime);
+                    osc.frequency.exponentialRampToValueAtTime(220, audioCtx.currentTime + 0.08);
+                    gainNode.gain.setValueAtTime(0.1, audioCtx.currentTime);
+                    gainNode.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.08);
+                    osc.start(audioCtx.currentTime);
+                    osc.stop(audioCtx.currentTime + 0.08);
+                    break;
+                    
+                case 'fermi':
+                    osc.frequency.setValueAtTime(523.25, audioCtx.currentTime);
+                    osc.frequency.setValueAtTime(659.25, audioCtx.currentTime + 0.1);
+                    gainNode.gain.setValueAtTime(0.15, audioCtx.currentTime);
+                    gainNode.gain.linearRampToValueAtTime(0, audioCtx.currentTime + 0.2);
+                    osc.start(audioCtx.currentTime);
+                    osc.stop(audioCtx.currentTime + 0.2);
+                    break;
+                    
+                case 'pico':
+                    osc.frequency.setValueAtTime(392, audioCtx.currentTime);
+                    gainNode.gain.setValueAtTime(0.12, audioCtx.currentTime);
+                    gainNode.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.15);
+                    osc.start(audioCtx.currentTime);
+                    osc.stop(audioCtx.currentTime + 0.15);
+                    break;
+                    
+                case 'bagels':
+                    osc.frequency.setValueAtTime(150, audioCtx.currentTime);
+                    osc.frequency.linearRampToValueAtTime(100, audioCtx.currentTime + 0.3);
+                    gainNode.gain.setValueAtTime(0.15, audioCtx.currentTime);
+                    gainNode.gain.linearRampToValueAtTime(0, audioCtx.currentTime + 0.3);
+                    osc.start(audioCtx.currentTime);
+                    osc.stop(audioCtx.currentTime + 0.3);
+                    break;
+                    
+                case 'win':
+                    [523.25, 659.25, 783.99, 1046.50].forEach((freq, i) => {
+                        const noteOsc = audioCtx.createOscillator();
+                        const noteGain = audioCtx.createGain();
+                        noteOsc.connect(noteGain);
+                        noteGain.connect(audioCtx.destination);
+                        noteOsc.type = 'square';
+                        noteOsc.frequency.setValueAtTime(freq, audioCtx.currentTime + i * 0.1);
+                        noteGain.gain.setValueAtTime(0.15, audioCtx.currentTime + i * 0.1);
+                        noteGain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + i * 0.1 + 0.15);
+                        noteOsc.start(audioCtx.currentTime + i * 0.1);
+                        noteOsc.stop(audioCtx.currentTime + i * 0.1 + 0.15);
+                    });
+                    break;
+                    
+                case 'lose':
+                    osc.frequency.setValueAtTime(300, audioCtx.currentTime);
+                    osc.frequency.linearRampToValueAtTime(150, audioCtx.currentTime + 0.5);
+                    gainNode.gain.setValueAtTime(0.2, audioCtx.currentTime);
+                    gainNode.gain.linearRampToValueAtTime(0, audioCtx.currentTime + 0.5);
+                    osc.start(audioCtx.currentTime);
+                    osc.stop(audioCtx.currentTime + 0.5);
+                    break;
+                    
+                case 'error':
+                    osc.frequency.setValueAtTime(200, audioCtx.currentTime);
+                    osc.frequency.setValueAtTime(150, audioCtx.currentTime + 0.05);
+                    gainNode.gain.setValueAtTime(0.1, audioCtx.currentTime);
+                    gainNode.gain.linearRampToValueAtTime(0, audioCtx.currentTime + 0.1);
+                    osc.start(audioCtx.currentTime);
+                    osc.stop(audioCtx.currentTime + 0.1);
+                    break;
+            }
+        }
+
+        const NUM_DIGITS = 3;
+        const MAX_GUESSES = 10;
+        
+        let secretNum = '';
+        let currentGuess = 1;
+        let gameOver = false;
+
+        function initGame() {
+            secretNum = getSecretNum();
+            currentGuess = 1;
+            gameOver = false;
+            
+            document.getElementById('currentGuess').textContent = '1';
+            document.getElementById('status').textContent = '';
+            document.getElementById('status').className = 'status';
+            document.getElementById('history').style.display = 'none';
+            document.getElementById('historyList').innerHTML = '';
+            document.getElementById('guessBtn').style.display = 'block';
+            document.getElementById('guessBtn').disabled = false;
+            document.getElementById('newGameBtn').style.display = 'none';
+            document.getElementById('inputSection').style.display = 'flex';
+            
+            document.querySelectorAll('.digit-input').forEach(input => {
+                input.value = '';
+                input.disabled = false;
+            });
+            document.querySelector('.digit-input').focus();
+            
+            console.log('Debug - Secret number:', secretNum);
+        }
+
+        function getSecretNum() {
+            const numbers = '0123456789'.split('');
+            for (let i = numbers.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [numbers[i], numbers[j]] = [numbers[j], numbers[i]];
+            }
+            return numbers.slice(0, NUM_DIGITS).join('');
+        }
+
+        function getClues(guess, secret) {
+            if (guess === secret) return 'WIN';
+            
+            const clues = [];
+            for (let i = 0; i < guess.length; i++) {
+                if (guess[i] === secret[i]) {
+                    clues.push('Fermi');
+                } else if (secret.includes(guess[i])) {
+                    clues.push('Pico');
+                }
+            }
+            return clues.length === 0 ? 'Bagels' : clues.sort().join(' ');
+        }
+
+        function makeGuess() {
+            if (gameOver) return;
+            
+            const inputs = document.querySelectorAll('.digit-input');
+            let guess = '';
+            
+            inputs.forEach(input => {
+                guess += input.value;
+            });
+            
+            if (guess.length !== NUM_DIGITS || !/^\d+$/.test(guess)) {
+                play8BitSound('error');
+                document.getElementById('status').textContent = 'Please enter 3 digits!';
+                document.getElementById('status').className = 'status lose';
+                document.querySelector('.game-container').classList.add('shake');
+                setTimeout(() => document.querySelector('.game-container').classList.remove('shake'), 500);
+                return;
+            }
+            
+            if (new Set(guess).size !== guess.length) {
+                play8BitSound('error');
+                document.getElementById('status').textContent = 'No repeated digits allowed!';
+                document.getElementById('status').className = 'status lose';
+                return;
+            }
+            
+            const clues = getClues(guess, secretNum);
+            
+            if (clues === 'WIN') {
+                play8BitSound('win');
+            } else if (clues === 'Bagels') {
+                play8BitSound('bagels');
+            } else {
+                let delay = 0;
+                if (clues.includes('Fermi')) {
+                    play8BitSound('fermi');
+                    delay += 150;
+                }
+                if (clues.includes('Pico')) {
+                    setTimeout(() => play8BitSound('pico'), delay);
+                }
+            }
+            
+            addToHistory(guess, clues);
+            document.getElementById('history').style.display = 'block';
+            
+            if (clues === 'WIN') {
+                endGame(true, guess);
+            } else if (currentGuess >= MAX_GUESSES) {
+                setTimeout(() => play8BitSound('lose'), 500);
+                endGame(false, guess);
+            } else {
+                currentGuess++;
+                document.getElementById('currentGuess').textContent = currentGuess;
+                inputs.forEach(input => input.value = '');
+                inputs[0].focus();
+            }
+        }
+
+        function addToHistory(guess, clues) {
+            const historyList = document.getElementById('historyList');
+            const row = document.createElement('div');
+            row.className = 'guess-row';
+            
+            let clueBadges = '';
+            if (clues === 'WIN') {
+                clueBadges = '<span class="badge fermi">WIN!</span>';
+            } else if (clues === 'Bagels') {
+                clueBadges = '<span class="badge bagels">Bagels</span>';
+            } else {
+                clueBadges = clues.split(' ').map(clue => {
+                    const className = clue.toLowerCase();
+                    return `<span class="badge ${className}">${clue}</span>`;
+                }).join('');
+            }
+            
+            row.innerHTML = `
+                <span class="guess-number">${guess}</span>
+                <div class="guess-clues">${clueBadges}</div>
+            `;
+            
+            historyList.insertBefore(row, historyList.firstChild);
+        }
+
+        function endGame(won, finalGuess) {
+            gameOver = true;
+            const status = document.getElementById('status');
+            const inputs = document.querySelectorAll('.digit-input');
+            
+            inputs.forEach(input => input.disabled = true);
+            document.getElementById('guessBtn').style.display = 'none';
+            document.getElementById('newGameBtn').style.display = 'block';
+            document.getElementById('inputSection').style.display = 'none';
+            
+            if (won) {
+                status.innerHTML = `🎉 You got it! The number was <strong>${secretNum}</strong>`;
+                status.className = 'status win';
+                addToHistory(finalGuess, 'WIN');
+            } else {
+                status.innerHTML = `😞 Out of guesses! The number was <strong>${secretNum}</strong>`;
+                status.className = 'status lose';
+            }
+        }
+
+        document.querySelectorAll('.digit-input').forEach((input, index) => {
+            input.addEventListener('input', function(e) {
+                if (e.target.value.length === 1) {
+                    play8BitSound('input');
+                    if (index < NUM_DIGITS - 1) {
+                        document.querySelectorAll('.digit-input')[index + 1].focus();
+                    }
+                }
+            });
+            
+            input.addEventListener('keydown', function(e) {
+                if (e.key === 'Backspace') {
+                    if (e.target.value !== '' || index > 0) {
+                        play8BitSound('backspace');
+                    }
+                    
+                    if (e.target.value === '' && index > 0) {
+                        document.querySelectorAll('.digit-input')[index - 1].focus();
+                    }
+                }
+                if (e.key === 'Enter') {
+                    makeGuess();
+                }
+            });
+        });
+
+        initGame();
+    </script>
+</body>
+</html>
